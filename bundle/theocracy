@@ -1,0 +1,74 @@
+#!/bin/sh
+# Запуск Theocracy (Linux-версия 2000 года) из этой папки. Ничего не ставит и не трогает вне папки.
+#   ./theocracy             — на весь экран
+#   WINDOW=1 ./theocracy    — в окне (целый масштаб, сколько влезет; THEO_SCALE=2 — задать)
+#   SPEED=1 ./theocracy     — множитель игрового такта (по умолчанию 0.4 — на глаз как Windows-версия)
+#   MOVIES=1 / MOVIES=0     — ролики (по умолчанию: на x86 есть, на ARM нет — под эмуляцией тормозят)
+#   NOSOUND=1               — без звука
+#   THEO_CPU=all / THEO_CPU=3 — ядра для игры (по умолчанию одно, последнее: игра 2000 года
+#                             не готова к по-настоящему параллельным потокам — падает в cMemBlock)
+# Нужно в системе: X-сервер (в сеансе Wayland — пакет xwayland) и pacat или pw-cat для звука.
+D=$(dirname "$(realpath "$0")")
+RUN=
+case $(uname -m) in
+  x86_64|i?86) : "${MOVIES:=1}" ;;
+  aarch64) RUN="$D/bin/qemu-i386"; : "${MOVIES:=0}" ;;
+  *) echo "Неизвестная архитектура $(uname -m)" >&2; exit 1 ;;
+esac
+: "${XDG_RUNTIME_DIR:=/tmp}"
+T=$(mktemp -d "$XDG_RUNTIME_DIR/theocracy.XXXXXX")
+PIDS=
+cleanup() { for p in $PIDS; do pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done; rm -rf "$T"; }
+trap cleanup EXIT INT TERM
+
+# --- ролики: «диск» показывает либо все, либо ни одного
+ln -sfn "$( [ "$MOVIES" = 1 ] && echo movie.all || echo movie.none )" "$D/cd/movie"
+
+# --- экран
+if [ -z "${DISPLAY:-}" ]; then
+  if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v Xwayland >/dev/null; then
+    N=70; while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N + 1)); done
+    # Свой Xwayland на весь экран. На sway — в пропорциях монитора и высотой 600 (дёшево масштабировать,
+    # растягивает уже композитор); иначе — в родном разрешении.
+    G=$(swaymsg -t get_outputs 2>/dev/null | python3 -I -c "import json,sys
+o=[o for o in json.load(sys.stdin) if o.get('active') and o.get('focused')]
+print('-geometry %dx600 -output %s' % (max(800, round(600*o[0]['current_mode']['width']/o[0]['current_mode']['height'])), o[0]['name'])) if o else None" 2>/dev/null)
+    [ -n "$WINDOW" ] && G="-geometry 1600x1200 -decorate" || G="$G -fullscreen"
+    Xwayland ":$N" $G -nolisten tcp >/dev/null 2>&1 & PIDS="$PIDS $!"
+    i=0; while [ ! -S "/tmp/.X11-unix/X$N" ] && [ $i -lt 40 ]; do sleep 0.25; i=$((i + 1)); done
+    export DISPLAY=":$N" THEO_FULLROOT=1
+  else
+    echo "Нужен X-сервер. В сеансе Wayland поставьте Xwayland (Ubuntu/Debian: sudo apt install xwayland)." >&2
+    exit 1
+  fi
+elif [ -z "$WINDOW" ]; then
+  export THEO_FULLSCREEN=1
+fi
+
+# --- звук: эффекты (22050 Гц) и музыка с «CD» (44100 Гц) идут через FIFO в PulseAudio/PipeWire
+if [ -z "${NOSOUND:-}" ] && { command -v pacat >/dev/null || command -v pw-cat >/dev/null; }; then
+  mkfifo "$T/dsp" "$T/cdaudio"
+  ( while :; do if command -v pacat >/dev/null; then pacat --raw --format=s16le --rate=22050 --channels=2 --latency-msec=60 --client-name=Theocracy --stream-name=game < "$T/dsp"; else pw-cat --playback --format=s16 --rate=22050 --channels=2 - < "$T/dsp"; fi || sleep 1; done ) & PIDS="$PIDS $!"
+  ( while :; do if command -v pacat >/dev/null; then pacat --raw --format=s16le --rate=44100 --channels=2 --latency-msec=100 --client-name=Theocracy --stream-name=music < "$T/cdaudio"; else pw-cat --playback --format=s16 --rate=44100 --channels=2 - < "$T/cdaudio"; fi || sleep 1; done ) & PIDS="$PIDS $!"
+  export THEO_DSP="$T/dsp" THEO_CDAUDIO="$T/cdaudio"
+else
+  [ -n "${NOSOUND:-}" ] || echo "Нет pacat/pw-cat — играем без звука." >&2
+fi
+
+export THEO_ROOT="$D" THEO_CDIMAGE="$D/cdaudio.raw" THEO_SPEED="${SPEED:-0.4}" THEO_DEBUG="${THEO_DEBUG-1}"
+cd "$D/game" || exit 1
+# Журнал игры — в game/theocracy.log (прошлый — .log.1); при падении — дамп ядра в game/ (qemu: qemu_*.core).
+[ -f theocracy.log ] && mv -f theocracy.log theocracy.log.1
+ulimit -c unlimited 2>/dev/null
+echo "== $(date '+%F %T') запуск: CPU=${THEO_CPU:-последнее} SPEED=$THEO_SPEED MOVIES=$MOVIES DISPLAY=$DISPLAY $(uname -m)" > theocracy.log
+# LD_* — только игре (не в окружение этого скрипта: иначе их увидят обычные программы при уборке)
+PIN=
+if [ "${THEO_CPU:-}" != all ] && command -v taskset >/dev/null; then PIN="taskset -c ${THEO_CPU:-$(($(nproc) - 1))}"; fi
+LD_LIBRARY_PATH="$D/lib" LD_PRELOAD="$D/lib/theoshim.so" LANG=C LC_ALL=C \
+  $PIN $RUN "$D/lib/ld-linux.so.2" --library-path "$D/lib" "$D/game/theocracy.real" >> theocracy.log 2>&1 &
+G=$!; PIDS="$PIDS $G"
+tail -n +1 -f theocracy.log --pid=$G 2>/dev/null &
+wait $G; RC=$?
+echo "== $(date '+%F %T') игра завершилась, код $RC" >> theocracy.log
+[ $RC -ne 0 ] && echo "Игра завершилась с кодом $RC. Журнал: $D/game/theocracy.log" >&2
+exit $RC

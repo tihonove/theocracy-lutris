@@ -1,0 +1,8 @@
+# Пакеты Debian, из которых берутся старые библиотеки и заголовки. Формат: sha256  url
+# woody (Debian 3.0, 2002): X-библиотеки (рантайм), заголовки X, libc 2.2 и gcc 2.95 — только заголовки для сборки theoshim.
+834e2e922a34fc7f4cbceb310a2b70579437ee3b2f83704c41252a48c0dcad56  http://archive.debian.org/debian/pool/main/x/xfree86/xlibs_4.1.0-16woody6_i386.deb
+04e6d112e888e9a1d8c58bb8c81f8c429599eb59843661496306a6f750562c50  http://archive.debian.org/debian/pool/main/x/xfree86/xlibs-dev_4.1.0-16woody6_i386.deb
+d69a253b131c5b0c2297c90fce45060f1e155f597961c733c80b6095986c7406  http://archive.debian.org/debian/pool/main/g/glibc/libc6-dev_2.2.5-11.8_i386.deb
+a7e5a77a9ac7b96700868eebdc2b61946b5add301357a89cc280e85303724b05  http://archive.debian.org/debian/pool/main/g/gcc-2.95/gcc-2.95_2.95.4-11woody1_i386.deb
+# etch (Debian 4.0, 2007): glibc 2.3.6 с NPTL (/lib/tls) — рантайм игры; с ним под qemu-user создаются потоки.
+84222fbeea2b23d20a23d1fe5f32cd59a099edfdfa2cb0c3c1777665a62a2e93  http://archive.debian.org/debian/pool/main/g/glibc/libc6_2.3.6.ds1-13etch10+b1_i386.deb
