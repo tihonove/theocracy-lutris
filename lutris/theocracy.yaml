@@ -12,7 +12,7 @@ runner: linux
 script:
   files:
   - disc2: https://archive.org/download/theocracy-disc-2/THEOCRACY_DISC2.zip
-  - tools: https://github.com/OWNER/theocracy-lutris/releases/download/vX.Y/theocracy-lutris.tar.gz
+  - tools: https://github.com/tihonove/theocracy-lutris/releases/download/vX.Y/theocracy-lutris.tar.gz
   game:
     exe: $GAMEDIR/theocracy/theocracy
     working_dir: $GAMEDIR/theocracy
