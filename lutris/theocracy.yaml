@@ -1,5 +1,5 @@
 # ЧЕРНОВИК установщика Lutris (не проверен). Запуск локально: lutris -i lutris/theocracy.yaml
-# Идея: образ CD2 — с archive.org, наши инструменты — из GitHub Releases (без файлов игры),
+# Идея: образы CD1 и CD2 — с archive.org, наши инструменты — из GitHub Releases (без файлов игры),
 # пакеты Debian — по deps.lock во время установки; собирается папка, запуск — её ./theocracy.
 # TODO: URL релиза; готовый theoshim.so в архиве (чтобы у пользователя не нужен был gcc);
 #       проверить синтаксис задач (extract/execute) и переменные ($GAMEDIR, $CACHE) на живом Lutris.
@@ -11,6 +11,7 @@ runner: linux
 
 script:
   files:
+  - disc1: https://archive.org/download/theocracy-disc-2/THEOCRACY_DISC1.zip
   - disc2: https://archive.org/download/theocracy-disc-2/THEOCRACY_DISC2.zip
   - tools: https://github.com/tihonove/theocracy-lutris/releases/download/vX.Y/theocracy-lutris.tar.gz
   game:
@@ -18,11 +19,14 @@ script:
     working_dir: $GAMEDIR/theocracy
   installer:
   - extract:
+      file: disc1
+      dst: $CACHE/disc1
+  - extract:
       file: disc2
       dst: $CACHE/disc2
   - extract:
       file: tools
       dst: $CACHE/tools
   - execute:
-      command: SHIM=$CACHE/tools/prebuilt/theoshim.so $CACHE/tools/build.sh $CACHE/disc2/THEOCRACY_DISC2.cue $GAMEDIR/theocracy
+      command: CD1=$CACHE/disc1/THEOCRACY_DISC1.cue SHIM=$CACHE/tools/prebuilt/theoshim.so $CACHE/tools/build.sh $CACHE/disc2/THEOCRACY_DISC2.cue $GAMEDIR/theocracy
       description: Сборка игры из образа диска (данные, музыка, библиотеки)
