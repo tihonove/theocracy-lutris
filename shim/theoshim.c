@@ -455,6 +455,7 @@ static Window (*r_XCreateSimpleWindow)(Display *, Window, int, int, unsigned, un
 static int (*r_XResizeWindow)(Display *, Window, unsigned, unsigned);
 static int (*r_XMoveWindow)(Display *, Window, int, int);
 static int (*r_XMapWindow)(Display *, Window);
+static int (*r_XSelectInput)(Display *, Window, long);
 static int (*r_XNextEvent)(Display *, XEvent *);
 static int (*r_XWarpPointer)(Display *, Window, Window, int, int, unsigned, unsigned, int, int);
 static int (*r_XSetForeground)(Display *, GC, unsigned long);
@@ -487,6 +488,7 @@ static void init_x(void)
     if (!hX11 || !hXext) { SAY("нет libX11/libXext: %s\n", dlerror()); return; }
     R(hX11, XCreateSimpleWindow); R(hX11, XResizeWindow); R(hX11, XMoveWindow); R(hX11, XMapWindow);
     R(hX11, XNextEvent); R(hX11, XWarpPointer); R(hX11, XSetForeground); R(hX11, XCreatePixmap);
+    R(hX11, XSelectInput);
     R(hX11, XClearWindow); R(hX11, XSetWindowBackground); R(hX11, XInternAtom); R(hX11, XChangeProperty);
     R(hX11, XSync); R(hX11, XSetErrorHandler); R(hX11, XCreateImage); R(hX11, XPutImage);
     R(hX11, XCreateWindow); R(hX11, XMoveResizeWindow); R(hX11, XGrabPointer); R(hX11, XUngrabPointer);
@@ -767,7 +769,10 @@ static void initial_size(Display *d, int w, int h)
     Screen *s = ScreenOfDisplay(d, DefaultScreen(d));
     const char *k = getenv("THEO_SCALE");
     int scale;
-    if (fullroot || fullscreen) { RW = s->width; RH = s->height; return; }
+    if (fullroot) { RW = s->width; RH = s->height; return; }
+    /* Оконный менеджер сам выберет монитор и пришлёт настоящий размер.
+     * Размер корня X может включать сразу несколько мониторов. */
+    if (fullscreen) { RW = w; RH = h; return; }
     scale = k ? atoi(k) : 0;
     if (scale <= 0) {   /* сколько целых раз влезет в 90% экрана */
         scale = 1;
@@ -808,6 +813,15 @@ int XMoveWindow(Display *d, Window win, int x, int y)
     init_x();
     if (faked && win == gamewin) return 1;   /* место окна решает оконный менеджер / корень */
     return r_XMoveWindow(d, win, x, y);
+}
+
+int XSelectInput(Display *d, Window win, long mask)
+{
+    init_x();
+    /* Драйвер игры не подписывается на ConfigureNotify. Без этой подписки
+     * кадр и координаты мыши остаются в размере до изменения окна WM. */
+    if (faked && win == gamewin) mask |= StructureNotifyMask;
+    return r_XSelectInput(d, win, mask);
 }
 
 int XMapWindow(Display *d, Window win)
